@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Countdown Board Game</title>
+  <style>
+    body {
+      background-color: #1b1b2f;
+      color: #ffffff;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+    }
+    h1 { color: #e94560; }
+    
+    /* TOP RIGHT NOTIFICATION */
+    #notification-box {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background-color: #e94560;
+      color: white;
+      padding: 15px 25px;
+      border-radius: 8px;
+      font-size: 18px;
+      font-weight: bold;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+      border: 2px solid #ffffff;
+      display: none;
+      z-index: 1000;
+    }
+
+    .setup, .turn-info { margin: 20px; }
+    button {
+      background-color: #0f3460;
+      color: white;
+      border: 2px solid #e94560;
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+      border-radius: 5px;
+      margin: 5px;
+    }
+    button:hover { background-color: #e94560; }
+    button:disabled {
+      background-color: #333;
+      border-color: #555;
+      color: #888;
+      cursor: not-allowed;
+    }
+    .replay-btn {
+      background-color: #4ecca3;
+      color: #1b1b2f;
+      font-size: 20px;
+      font-weight: bold;
+      padding: 12px 30px;
+      border: none;
+    }
+    .replay-btn:hover {
+      background-color: #3bb38c;
+    }
+    
+    .dice-container {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin: 15px 0;
+    }
+    .die {
+      width: 60px;
+      height: 60px;
+      background-color: #ffffff;
+      color: #1b1b2f;
+      font-size: 32px;
+      font-weight: bold;
+      line-height: 60px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+    }
+    .rolling { animation: shake 0.5s ease-in-out infinite; }
+    @keyframes shake {
+      0% { transform: rotate(0deg); }
+      25% { transform: rotate(15deg); }
+      50% { transform: rotate(-15deg); }
+      75% { transform: rotate(10deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    .math-options { margin-top: 15px; display: none; }
+
+    .players-container {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-top: 30px;
+    }
+    .player-card {
+      background-color: #16213e;
+      border: 2px solid #0f3460;
+      border-radius: 10px;
+      padding: 15px;
+      width: 200px;
+    }
+    .player-card.active {
+      border-color: #e94560;
+      box-shadow: 0 0 15px #e94560;
+    }
+    .keys-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-top: 15px;
+    }
+    .key {
+      background-color: #0f3460;
+      padding: 10px;
+      font-weight: bold;
+      border-radius: 5px;
+      border: 1px solid #1b1b2f;
+    }
+    .key.claimed {
+      background-color: #4ecca3;
+      color: #1b1b2f;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="notification-box"></div>
+
+  <h1>COUNTDOWN</h1>
+  <p>First to claim keys 1 through 10 wins!</p>
+
+  <div class="setup" id="setup-area">
+    <label>Select Players: </label>
+    <button onclick="setPlayers(2)">2 Players</button>
+    <button onclick="setPlayers(3)">3 Players</button>
+    <button onclick="setPlayers(4)">4 Players</button>
+  </div>
+
+  <div class="turn-info">
+    <h2 id="current-turn">Select players to start!</h2>
+    
+    <div class="dice-container" id="dice-box">
+      <div id="die1" class="die">?</div>
+      <div id="die2" class="die">?</div>
+    </div>
+
+    <button id="roll-btn" style="display:none;" onclick="rollDice()">Roll 2 Dice</button>
+    <button id="replay-btn" class="replay-btn" style="display:none;" onclick="resetGame()">🎮 Play Again</button>
+    <p id="roll-result" style="font-weight: bold; color: #e94560;"></p>
+
+    <div id="math-options" class="math-options">
+      <p>Choose your math operation:</p>
+      <div id="math-buttons"></div>
+    </div>
+  </div>
+
+  <div class="players-container" id="boards-area"></div>
+
+  <script>
+    let totalPlayers = 0;
+    let currentPlayer = 1;
+    let playerScores = {}; 
+
+    function showNotification(msg) {
+      const notif = document.getElementById('notification-box');
+      notif.innerText = msg;
+      notif.style.display = "block";
+      setTimeout(() => { notif.style.display = "none"; }, 4000);
+    }
+
+    function setPlayers(num) {
+      totalPlayers = num;
+      currentPlayer = 1;
+      playerScores = {};
+      
+      document.getElementById('setup-area').style.display = "none";
+      document.getElementById('roll-btn').style.display = "inline-block";
+      document.getElementById('replay-btn').style.display = "none";
+      document.getElementById('dice-box').style.display = "flex";
+      updateTurnDisplay();
+      
+      let boardsHTML = "";
+      for (let i = 1; i <= num; i++) {
+        playerScores[i] = [];
+        boardsHTML += `
+          <div class="player-card ${i === 1 ? 'active' : ''}" id="p-card-${i}">
+            <h3>Player ${i}</h3>
+            <div class="keys-grid">
+              ${[1,2,3,4,5,6,7,8,9,10].map(k => `<div class="key" id="p${i}-k${k}">${k}</div>`).join('')}
+            </div>
+          </div>
+        `;
+      }
+      document.getElementById('boards-area').innerHTML = boardsHTML;
+    }
+
+    function updateTurnDisplay() {
+      document.getElementById('current-turn').innerText = `Player ${currentPlayer}'s Turn`;
+      for (let i = 1; i <= totalPlayers; i++) {
+        const card = document.getElementById(`p-card-${i}`);
+        if (card) {
+          if (i === currentPlayer) card.classList.add('active');
+          else card.classList.remove('active');
+        }
+      }
+    }
+
+    function rollDice() {
+      const die1 = document.getElementById('die1');
+      const die2 = document.getElementById('die2');
+      const resultText = document.getElementById('roll-result');
+      const mathBox = document.getElementById('math-options');
+      
+      mathBox.style.display = "none";
+      document.getElementById('roll-btn').style.display = "none";
+
+      die1.classList.add('rolling');
+      die2.classList.add('rolling');
+      resultText.innerText = "Rolling...";
+
+      setTimeout(() => {
+        die1.classList.remove('rolling');
+        die2.classList.remove('rolling');
+
+        const d1 = Math.floor(Math.random() * 6) + 1;
+        const d2 = Math.floor(Math.random() * 6) + 1;
+
+        die1.innerText = d1;
+        die2.innerText = d2;
+
+        const sum = d1 + d2;
+
+        if (sum === 12) {
+          resultText.innerText = "ROLLED 12! You lose all your colored keys!";
+          clearPlayerKeys(currentPlayer);
+          finishTurn();
+          return;
+        }
+
+        if (sum === 11) {
+          resultText.innerText = "ROLLED 11! All opponents lose their colored keys!";
+          for (let i = 1; i <= totalPlayers; i++) {
+            if (i !== currentPlayer) clearPlayerKeys(i);
+          }
+          finishTurn();
+          return;
+        }
+
+        resultText.innerText = `You rolled ${d1} and ${d2}`;
+        showMathChoices(d1, d2);
+      }, 600);
+    }
+
+    function clearPlayerKeys(pNum) {
+      playerScores[pNum] = [];
+      for (let k = 1; k <= 10; k++) {
+        const keyEl = document.getElementById(`p${pNum}-k${k}`);
+        if (keyEl) keyEl.classList.remove('claimed');
+      }
+    }
+
+    function showMathChoices(num1, num2) {
+      const container = document.getElementById('math-buttons');
+      container.innerHTML = "";
+
+      const ops = [
+        { name: "Add (+)", val: num1 + num2 },
+        { name: "Subtract (-)", val: Math.abs(num1 - num2) },
+        { name: "Multiply (×)", val: num1 * num2 },
+        { name: "Divide (÷)", val: (num1 % num2 === 0) ? (num1 / num2) : ((num2 % num1 === 0) ? (num2 / num1) : null) }
+      ];
+
+      let hasUnclaimedOption = false;
+
+      ops.forEach(op => {
+        if (op.val !== null && op.val >= 1 && op.val <= 10) {
+          const isClaimed = playerScores[currentPlayer].includes(op.val);
+          if (!isClaimed) hasUnclaimedOption = true;
+
+          const btn = document.createElement('button');
+          if (isClaimed) {
+            btn.innerText = `${op.name} = ${op.val} (Claimed)`;
+            btn.disabled = true;
+          } else {
+            btn.innerText = `${op.name} = ${op.val}`;
+            btn.onclick = () => claimKey(op.val);
+          }
+          container.appendChild(btn);
+        }
+      });
+
+      if (!hasUnclaimedOption) {
+        showNotification(`Player ${currentPlayer} had no choice!`);
+        container.innerHTML += "<p>All possible keys are already claimed or invalid.</p>";
+        const nextBtn = document.createElement('button');
+        nextBtn.innerText = "End Turn";
+        nextBtn.onclick = () => finishTurn();
+        container.appendChild(nextBtn);
+      }
+
+      document.getElementById('math-options').style.display = "block";
+    }
+
+    function claimKey(keyNum) {
+      if (!playerScores[currentPlayer].includes(keyNum)) {
+        playerScores[currentPlayer].push(keyNum);
+        document.getElementById(`p${currentPlayer}-k${keyNum}`).classList.add('claimed');
+      }
+
+      // WIN CHECK
+      if (playerScores[currentPlayer].length === 10) {
+        document.getElementById('current-turn').innerText = `🎉 PLAYER ${currentPlayer} WINS THE GAME! 🎉`;
+        document.getElementById('math-options').style.display = "none";
+        document.getElementById('roll-btn').style.display = "none";
+        document.getElementById('dice-box').style.display = "none";
+        document.getElementById('roll-result').innerText = "";
+        document.getElementById('replay-btn').style.display = "inline-block";
+        return;
+      }
+
+      finishTurn();
+    }
+
+    function finishTurn() {
+      document.getElementById('math-options').style.display = "none";
+      currentPlayer = (currentPlayer % totalPlayers) + 1;
+      updateTurnDisplay();
+      document.getElementById('roll-btn').style.display = "inline-block";
+    }
+
+    function resetGame() {
+      document.getElementById('setup-area').style.display = "block";
+      document.getElementById('current-turn').innerText = "Select players to start!";
+      document.getElementById('boards-area').innerHTML = "";
+      document.getElementById('replay-btn').style.display = "none";
+      document.getElementById('die1').innerText = "?";
+      document.getElementById('die2').innerText = "?";
+      document.getElementById('dice-box').style.display = "flex";
+    }
+  </script>
+
+</body>
+</html>
